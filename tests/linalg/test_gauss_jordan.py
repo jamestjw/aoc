@@ -53,8 +53,17 @@ class GaussJordanTests(unittest.TestCase):
         solver = GaussJordan()
         solver.add(x + y == 3)
 
-        with self.assertRaisesRegex(ValueError, "non unique"):
+        with self.assertRaisesRegex(ValueError, "not uniquely determined"):
             solver.solve()
+
+    def test_solve_selected_variable_in_underdetermined_system(self):
+        x, y = Var("x"), Var("y")
+        solver = GaussJordan()
+        solver.add(x == 2)
+        solver.add(y == 3)
+        solver.add(y + Var("z") == 5)
+
+        self.assertEqual(solver.solve("x"), {"x": 2.0})
 
     def test_solve_requires_equations(self):
         with self.assertRaises(ValueError):

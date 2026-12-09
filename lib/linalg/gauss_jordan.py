@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 Number = int | float
 EPSILON = 1e-10
 
@@ -121,12 +120,13 @@ class GaussJordan:
         for name in equation.coefficients:
             self.vars.setdefault(name, Var(name))
 
-    def solve(self) -> dict[str, float]:
+    def solve(self, *requested_variables: str) -> dict[str, float]:
         if len(self.equations) == 0:
             raise ValueError("cant solve without equations")
+
         column_by_name = {name: i for i, name in enumerate(sorted(self.vars))}
-        name_by_column = {column: name for name, column in column_by_name.items()}
         matrix = [[0.0 for _ in range(len(self.vars) + 1)] for _ in self.equations]
+
         for i, equation in enumerate(self.equations):
             row = matrix[i]
             row[-1] = equation.rhs
@@ -135,6 +135,7 @@ class GaussJordan:
 
         pivot_row_idx = 0
         pivot_columns = []
+
         for col_idx in column_by_name.values():
             non_zero_row_idx = next(
                 (
@@ -173,15 +174,26 @@ class GaussJordan:
                 break
 
         for row in matrix:
-            if all(abs(coefficient) <= EPSILON for coefficient in row[:-1]) and abs(
-                row[-1]
-            ) > EPSILON:
+            if (
+                all(abs(coefficient) <= EPSILON for coefficient in row[:-1])
+                and abs(row[-1]) > EPSILON
+            ):
                 raise ValueError("no solution")
 
-        if len(pivot_columns) != len(column_by_name):
-            raise ValueError("dont support non unique solutions for now")
-
-        return {
-            name_by_column[column]: matrix[row_idx][-1]
-            for row_idx, column in enumerate(pivot_columns)
+        pivot_row_by_column = {
+            column: row_idx for row_idx, column in enumerate(pivot_columns)
         }
+        free_columns = set(column_by_name.values()) - set(pivot_columns)
+        variables_to_solve = requested_variables or tuple(column_by_name)
+        result = {}
+        for name in variables_to_solve:
+            if name not in column_by_name:
+                raise ValueError(f"unknown variable: {name}")
+            column = column_by_name[name]
+            if column not in pivot_row_by_column:
+                raise ValueError(f"{name} is not uniquely determined")
+            row = matrix[pivot_row_by_column[column]]
+            if any(abs(row[free_column]) > EPSILON for free_column in free_columns):
+                raise ValueError(f"{name} is not uniquely determined")
+            result[name] = row[-1]
+        return result
