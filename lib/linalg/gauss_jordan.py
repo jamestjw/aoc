@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-Number = int | float
-EPSILON = 1e-10
+from fractions import Fraction
+
+
+Number = int | Fraction
 
 
 def _as_expr(value: object) -> LinearExpr:
@@ -9,7 +11,7 @@ def _as_expr(value: object) -> LinearExpr:
         return value
     if isinstance(value, Var):
         return LinearExpr({value.name: 1})
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, Fraction)):
         return LinearExpr({}, value)
     raise TypeError(f"Cannot use {type(value).__name__} in a linear expression")
 
@@ -75,7 +77,7 @@ class LinearExpr:
         return _as_expr(other) - self
 
     def __mul__(self, scalar: object) -> LinearExpr:
-        if not isinstance(scalar, (int, float)):
+        if not isinstance(scalar, (int, Fraction)):
             raise TypeError("A linear expression can only be multiplied by a number")
         return LinearExpr(
             {
@@ -89,9 +91,9 @@ class LinearExpr:
         return self * scalar
 
     def __truediv__(self, scalar: object) -> LinearExpr:
-        if not isinstance(scalar, (int, float)):
+        if not isinstance(scalar, (int, Fraction)):
             raise TypeError("A linear expression can only be divided by a number")
-        return self * (1 / scalar)
+        return self * (Fraction(1, 1) / scalar)
 
     def __neg__(self) -> LinearExpr:
         return self * -1
@@ -120,12 +122,14 @@ class GaussJordan:
         for name in equation.coefficients:
             self.vars.setdefault(name, Var(name))
 
-    def solve(self, *requested_variables: str) -> dict[str, float]:
+    def solve(self, *requested_variables: str) -> dict[str, Fraction]:
         if len(self.equations) == 0:
             raise ValueError("cant solve without equations")
 
         column_by_name = {name: i for i, name in enumerate(sorted(self.vars))}
-        matrix = [[0.0 for _ in range(len(self.vars) + 1)] for _ in self.equations]
+        matrix: list[list[Number]] = [
+            [0 for _ in range(len(self.vars) + 1)] for _ in self.equations
+        ]
 
         for i, equation in enumerate(self.equations):
             row = matrix[i]
@@ -141,17 +145,19 @@ class GaussJordan:
                 (
                     i
                     for i in range(pivot_row_idx, len(matrix))
-                    if abs(matrix[i][col_idx]) > EPSILON
+                    if matrix[i][col_idx] != 0
                 ),
                 None,
             )
             if non_zero_row_idx is None:
                 continue
-            pivot_value = matrix[non_zero_row_idx][col_idx]
+            pivot_value = Fraction(matrix[non_zero_row_idx][col_idx])
             non_zero_row = matrix[non_zero_row_idx]
             pivot_row = matrix[pivot_row_idx]
             matrix[pivot_row_idx], matrix[non_zero_row_idx] = (non_zero_row, pivot_row)
-            matrix[pivot_row_idx] = [v / pivot_value for v in matrix[pivot_row_idx]]
+            matrix[pivot_row_idx] = [
+                Fraction(value) / pivot_value for value in matrix[pivot_row_idx]
+            ]
 
             for i in range(len(matrix)):
                 if i == pivot_row_idx:
@@ -159,7 +165,7 @@ class GaussJordan:
 
                 pivot_value = matrix[i][col_idx]
 
-                if abs(pivot_value) <= EPSILON:
+                if pivot_value == 0:
                     continue
 
                 matrix[i] = [
@@ -174,10 +180,7 @@ class GaussJordan:
                 break
 
         for row in matrix:
-            if (
-                all(abs(coefficient) <= EPSILON for coefficient in row[:-1])
-                and abs(row[-1]) > EPSILON
-            ):
+            if all(coefficient == 0 for coefficient in row[:-1]) and row[-1] != 0:
                 raise ValueError("no solution")
 
         pivot_row_by_column = {
@@ -193,7 +196,7 @@ class GaussJordan:
             if column not in pivot_row_by_column:
                 raise ValueError(f"{name} is not uniquely determined")
             row = matrix[pivot_row_by_column[column]]
-            if any(abs(row[free_column]) > EPSILON for free_column in free_columns):
+            if any(row[free_column] != 0 for free_column in free_columns):
                 raise ValueError(f"{name} is not uniquely determined")
             result[name] = row[-1]
         return result

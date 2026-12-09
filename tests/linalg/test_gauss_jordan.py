@@ -1,4 +1,5 @@
 import unittest
+from fractions import Fraction
 
 from lib.linalg.gauss_jordan import GaussJordan, Var
 
@@ -21,6 +22,24 @@ class GaussJordanTests(unittest.TestCase):
 
         self.assertAlmostEqual(solution["x"], 3.4)
         self.assertAlmostEqual(solution["y"], 0.2)
+
+    def test_solve_keeps_fractional_results_exact(self):
+        x, y = Var("x"), Var("y")
+        solver = GaussJordan()
+        solver.add(2 * x + y == 1)
+        solver.add(x - y == 0)
+
+        self.assertEqual(
+            solver.solve(),
+            {"x": Fraction(1, 3), "y": Fraction(1, 3)},
+        )
+
+    def test_expression_division_is_exact(self):
+        x = Var("x")
+        solver = GaussJordan()
+        solver.add(x / 3 == Fraction(1, 2))
+
+        self.assertEqual(solver.solve(), {"x": Fraction(3, 2)})
 
     def test_solve_with_pivot_row_swap(self):
         x, y = Var("x"), Var("y")
